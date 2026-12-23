@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Link, Route, Routes } from "react-router-dom";
 import Auth from "./pages/Auth.jsx";
 import SearchLawyers from "./components/SearchLawyers.jsx";
 import "./App.css";
@@ -11,6 +11,18 @@ import Dictionary from "./components/Dictionary.jsx";
 import UserProfile from "./components/UserProfile.jsx";
 import UploadCaseFile from "./components/UploadCaseFile.jsx";
 import CivicTools from "./components/CivicTools.jsx";
+
+function PendingService({ name }) {
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-teal-50 p-6">
+      <section className="max-w-md rounded-2xl bg-white p-8 shadow-sm">
+        <h1 className="text-2xl font-semibold text-slate-900">{name} is unavailable</h1>
+        <p className="my-4 text-slate-700">This service is awaiting setup. You can still browse the legal library and search for lawyers.</p>
+        <Link className="text-teal-700 underline" to="/">Back to LawHelp</Link>
+      </section>
+    </main>
+  );
+}
 
 function App() {
   return (
@@ -32,7 +44,7 @@ function App() {
         path="/doc"
         element={
           <ProtectedRoute>
-            <DocAnalyzer />
+            {import.meta.env.LAWHELP_PDF ? <DocAnalyzer /> : <PendingService name="Document analysis" />}
           </ProtectedRoute>
         }
       />
@@ -40,7 +52,7 @@ function App() {
         path="/upload"
         element={
           <ProtectedRoute>
-            <UploadCaseFile />
+            {import.meta.env.LAWHELP_PDF ? <UploadCaseFile /> : <PendingService name="Case monitoring" />}
           </ProtectedRoute>
         }
       />
@@ -48,7 +60,7 @@ function App() {
         path="/chat"
         element={
           <ProtectedRoute>
-            <Chatbot />
+            {import.meta.env.LAWHELP_CHAT ? <Chatbot /> : <PendingService name="The AI assistant" />}
           </ProtectedRoute>
         }
       />
