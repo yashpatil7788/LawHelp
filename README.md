@@ -1,104 +1,73 @@
+# LawHelp
 
-# LawHelp - AI-Powered Legal Assistant
+**Live demo** [lawhelp-sepia.vercel.app](https://lawhelp-sepia.vercel.app/) · [Browse the legal library](https://lawhelp-sepia.vercel.app/dict) · [Watch the 7-minute demo](https://youtu.be/kxekXso05Qw?si=4PrxJMEL227t8LtC)
 
-**LawHelp** is a one-stop legal solution designed to simplify the legal process for individuals, professionals, and communities. The platform integrates AI for legal guidance, document understanding, lawyer discovery, and case monitoring.
+LawHelp helps people explore Indian law, understand legal documents, and find lawyers. The app uses Gemini to explain documents and answer questions with references retrieved from Pinecone.
 
-## 🚀 Local Preview
-Run the frontend locally at `http://localhost:5173`.
+> **Trying the demo?** The legal library is public. Chat, document analysis, case monitoring, and lawyer search require sign-in. Email confirmations are currently limited to project team members. Use fictional questions and sample PDFs only. Some references are historical, so check current official sources before relying on an answer.
 
----
+## What you can do
 
-## 🧠 Features
+| Feature | How it works |
+| --- | --- |
+| Legal chat | Ask a question in plain language and follow up in the same conversation. Pinecone retrieves relevant passages for Gemini to use in its answer. |
+| Document analysis | Upload a sample PDF up to 3 MiB. Get an explanation in English, Hindi, or Marathi and ask about specific clauses. |
+| Case monitoring | Run a search to compare a case summary with recent Google News headlines. Review possible matches and open the original reporting. Checks run on demand. |
+| Lawyer search | Explore nearby lawyers on a map, filter by practice area and experience, and request an appointment. |
+| Lawyer dashboard | Update a public profile, set availability, and manage consultation requests. |
+| Legal library | Browse links to legislation, judgments, and legal aid resources without signing in. |
 
-- 💬 **AI Chatbot Legal Assistant** – Conversational AI (powered by Gemini) to answer legal queries in simple language.
-- 📄 **Document Analyzer** – Upload legal documents and receive summarized explanations in your local language.
-- 🧑‍💼 **Smart Lawyer Search** – Find lawyers based on practice area, location, experience, and gender using Leaflet, OpenStreetMap, and Geoapify.
-- 🗂 **Legal Document Repository** – Explore a collection of commonly used legal documents.
-- 🧾 **User Dashboard** – Personalized space for users to manage chats, uploads, and lawyer interactions.
-- 👨‍⚖️ **Lawyer Dashboard** – Dedicated portal for legal professionals to manage their public profile, availability status, and consultation requests from clients.
-- 🏗 **Future Roadmap** – Document generation, real-time lawyer chat, virtual court guidance, and more.
+## How it runs
 
----
+Vercel serves the React and Vite frontend and the [Flask API](frontend/api/lawhelp.py) at `/api/lawhelp`. Flask verifies the user's Supabase session before calling external services.
 
-## 🛠 Tech Stack
+- **Supabase** handles authentication, PostgreSQL tables with row-level security, and file storage.
+- **Gemini** powers chat, PDF explanations, and case analysis. **Pinecone** searches the [legal reference index](ML/CHATBOT/law/prepare_index.py).
+- **Leaflet, OpenStreetMap, and Geoapify** support maps and location search. **Tailwind CSS** styles the interface.
 
-| Frontend | Backend | AI/ML | Storage/Auth | External APIs |
-|---------|--------|--------|--------------|----------------|
-| React 18 + Vite | Flask | Gemini API | Supabase Auth | Geoapify |
-| Tailwind CSS | Python services | LangChain | Supabase PostgreSQL | OpenStreetMap |
-| Leaflet + React Leaflet | Gunicorn | Pinecone | Supabase Storage | Google APIs |
+## Run the frontend locally
 
----
+Use Node.js 22 and npm. Clone the repository and install the frontend dependencies.
 
-## 📁 Folder Structure
-```
-root/
-├── frontend/         # React frontend with Vite, Tailwind CSS, and Leaflet
-├── ML/               # Flask AI services and machine learning scripts
-├── supabase/         # PostgreSQL schema, RLS, and Storage policies
-├── public/           # Production frontend build output
-└── README.md
-
+```sh
+git clone https://github.com/yashpatil7788/LawHelp.git
+cd LawHelp/frontend
+npm ci
 ```
 
----
+Create a development Supabase project, run [supabase/schema.sql](supabase/schema.sql) in the SQL Editor, and enable email authentication. Add `http://localhost:5173/auth` to the allowed redirect URLs if Vite uses its default port.
 
-## ⚙️ Local Setup Instructions
+Create `frontend/.env.local` with your development values.
 
-Create `frontend/.env.local` with your Supabase project URL and publishable key, then run the SQL in `supabase/schema.sql` from the Supabase SQL Editor. Enable Email authentication in Supabase. For Google sign-in, enable the Google provider and add `http://localhost:5173` as a redirect URL.
-
-Follow these simple steps to set up the project locally:
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/your-username/lawhelp.git
-
-# 2. Navigate into the cloned directory
-cd lawhelp
-
-# 3. Start the AI Document Analyser (ML service 1)
-cd ML/AI_DOC_ANALYSER
-python app.py
-
-# 4. In a new terminal/tab, start the LawBot (ML service 2)
-cd ML/CHATBOT/law
-python app.py
-
-# 5. In another terminal/tab, start the frontend
-cd lawhelp/frontend
-npm install
-npm run dev
-
+```dotenv
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-publishable-key
+VITE_GEOAPIFY_API_KEY=your-geoapify-map-key
 ```
 
-🌐 The app will now be running on `http://localhost:5173` (or another port if 5173 is in use).
+Run `npm run dev` and open the URL Vite prints, usually [localhost:5173](http://localhost:5173). This starts the browser interface. The AI features also require the Flask function on the same origin.
 
----
+## Deploy the full app
 
-## 📦 Requirements
+1. Import the repository into Vercel and set the root directory to `frontend`. The [Vercel configuration](frontend/vercel.json) defines the build output, API function, and client-side routes.
+2. Add the three browser variables above. Keep `GOOGLE_API_KEY`, `PINECONE_API_KEY`, and `PINECONE_INDEX_HOST` on the server. Never put private keys in variables prefixed with `VITE_`.
+3. Follow the [deployment guide](frontend/DEPLOYMENT.md) to prepare the Pinecone index, configure Supabase redirects, and verify each service. Redeploy after changing the variables so Vite updates feature availability.
 
-- Supabase Project (Auth, PostgreSQL tables, Storage enabled)
-- API Key for Gemini (Gemini Pro / Gemini 1.5)
-- Pinecone vector database API Key
-- Geoapify API Key
+Chat and document tools share the Gemini quota. The earlier Flask examples under `ML/` are separate from the deployed API.
 
----
+## Run the backend tests
 
-## 🌟 Contribution
+From `frontend`, use Python 3.12 in a virtual environment. The tests simulate external services.
 
-Pull requests are welcome! For major changes, please open an issue first to discuss what you would like to change.
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
 
----
+## Contributing
 
-## 🔐 License
+Pull requests are welcome. For major changes, please [open an issue](https://github.com/yashpatil7788/LawHelp/issues) first to discuss the proposal.
 
-Distributed under the MIT License. See `LICENSE` for more information.
+## License
 
----
-
-
-## 📎 Links
-
-- 🔗 [GitHub Repository](https://github.com/yashpatil7788/lawhelp)
-- 📽 [Demo Video (7 min)](https://youtu.be/kxekXso05Qw?si=4PrxJMEL227t8LtC)
-- 🌐 [Live MVP](https://law-help.vercel.app)
+Distributed under the MIT License.
