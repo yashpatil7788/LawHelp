@@ -185,7 +185,13 @@ const Particles = ({
     if (!container) return;
 
 
-    const renderer = new Renderer({ depth: false, alpha: true });
+    // The sign-in form must still render on devices without WebGL.
+    const canvas = document.createElement("canvas");
+    const options = { depth: false, alpha: true };
+    const context = canvas.getContext("webgl2", options) || canvas.getContext("webgl", options);
+    if (!context) return;
+
+    const renderer = new Renderer({ canvas, ...options });
 
     const gl = renderer.gl;
 
