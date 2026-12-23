@@ -15,7 +15,7 @@ class LawHelpTests(unittest.TestCase):
         self.client = api.app.test_client()
         env = patch.dict(os.environ, VITE_SUPABASE_URL="https://example.invalid",
                          VITE_SUPABASE_ANON_KEY="public-test", GOOGLE_API_KEY="test",
-                         GROQ_API_KEY="test", PINECONE_API_KEY="test", PINECONE_INDEX_HOST="test.pinecone.io")
+                         PINECONE_API_KEY="test", PINECONE_INDEX_HOST="test.pinecone.io")
         env.start()
         self.addCleanup(env.stop)
 
@@ -50,12 +50,42 @@ class LawHelpTests(unittest.TestCase):
             self.assertNotIn("Bearer fixture", str(options))
             if url.endswith("/search"):
                 return httpx.Response(200, json={"result": {"hits": [{"fields": {"chunk_text": "Example"}}]}})
-            return httpx.Response(200, json={"choices": [{"message": {"content": "reply"}}]})
+            self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent")
+            self.assertEqual(options["headers"]["x-goog-api-key"], "test")
+            self.assertNotIn("Authorization", options["headers"])
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "reply"}]}}]})
         with patch.object(api.httpx, "request", side_effect=respond) as call:
             self.assertEqual(self.post(action="chat", msg="private-first", history=[]).json["response"], "reply")
             self.assertEqual(self.post(action="chat", msg="another", history=[]).status_code, 200)
             self.assertNotIn("private-first", str(call.call_args))
             self.assertIn("Example", str(call.call_args))
+
+    @patch.object(api, "authenticate", return_value="test")
+    def test_chat_history_and_references(self, _):
+        history = [{"sender": "user", "text": "First turn"}, {"sender": "bot", "text": "First response"}]
+        with patch.object(api, "retrieve", return_value=[{"source": "Sample", "page": 3}]) as search, \
+                patch.object(api, "gemini", return_value="Follow-up") as generate:
+            reply = self.post(action="chat", msg="Next turn", history=history)
+            self.assertEqual(reply.json, {"response": "Follow-up"})
+            search.assert_called_once_with("Next turn")
+            for value in ["First turn", "First response", "Next turn", "Sample"]:
+                self.assertIn(value, generate.call_args.args[0])
+
+    @patch.object(api, "authenticate", return_value="test")
+    def test_invalid_history_fails_before_provider_calls(self, _):
+        with patch.object(api, "remote") as send:
+            for history in [[{"sender": "system", "text": "test"}], [{"sender": "user", "text": "a"}] * 9]:
+                self.assertEqual(self.post(action="chat", msg="test", history=history).status_code, 400)
+            send.assert_not_called()
+
+    @patch.object(api, "authenticate", return_value="test")
+    @patch.object(api, "retrieve", return_value=[])
+    def test_chat_quota_has_no_fallback(self, _, __):
+        with patch.object(api.httpx, "request", return_value=httpx.Response(429, text="private")) as send:
+            reply = self.post(action="chat", msg="test")
+            self.assertEqual(reply.status_code, 429)
+            self.assertNotIn("private", reply.text)
+            self.assertEqual(send.call_count, 1)
 
     @patch.object(api, "authenticate", return_value="test")
     def test_pdf_is_required_each_time(self, _):

@@ -6,7 +6,7 @@ export default defineConfig({
   
   // The browser sees only availability flags. Credentials stay on the server.
   define: {
-    'import.meta.env.LAWHELP_CHAT': Boolean(process.env.GROQ_API_KEY && process.env.PINECONE_API_KEY && process.env.PINECONE_INDEX_HOST),
+    'import.meta.env.LAWHELP_CHAT': Boolean(process.env.GOOGLE_API_KEY && process.env.PINECONE_API_KEY && process.env.PINECONE_INDEX_HOST),
     'import.meta.env.LAWHELP_PDF': Boolean(process.env.GOOGLE_API_KEY),
   },
   plugins: [react(),tailwindcss()],
@@ -14,4 +14,3 @@ export default defineConfig({
     outDir: '../public',
   },
 })
-

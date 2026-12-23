@@ -118,24 +118,21 @@ def chat(data):
     question = text(data.get("msg"))
     history = data.get("history", [])
     check(isinstance(history, list) and len(history) <= 8)
-    messages = [{"role": "system", "content": POLICY}]
+    recent = []
     for entry in history:
         check(isinstance(entry, dict) and entry.get("sender") in ("user", "bot"))
-        messages.append({"role": "user" if entry["sender"] == "user" else "assistant",
-                         "content": text(entry.get("text"), 4500)})
+        recent.append({"sender": entry["sender"], "text": text(entry.get("text"), 4500)})
     context = retrieve(question)
-    messages.append({"role": "user", "content": "Answer the question. Only cite relevant excerpts. "
-                     "If these references do not establish an answer, say so.\n" +
-                     json.dumps({"question": question, "reference_excerpts": context}, ensure_ascii=False)})
-    result = remote("POST", "https://api.groq.com/openai/v1/chat/completions",
-                    headers={"Authorization": "Bearer " + setting("GROQ_API_KEY")},
-                    json={"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
-                          "messages": messages, "temperature": 0.2, "max_completion_tokens": 2000,
-                          "reasoning_effort": "low", "include_reasoning": False}).json()
-    reply = result["choices"][0]["message"]["content"].strip()
-    if not reply:
-        raise Problem("No answer was returned. Try a shorter question.", 502)
-    return {"response": reply}
+    prompt = (
+        "Answer the current question concisely in the user's language. "
+        "Use the chat history only to understand follow-ups. "
+        "Use only relevant excerpts as legal references and cite their source and page. "
+        "If the excerpts are insufficient, say so. Flag historical sources clearly. "
+        "Do not claim an excerpt establishes current law without support.\n"
+        + json.dumps({"question": question, "history": recent, "reference_excerpts": context},
+                     ensure_ascii=False)
+    )
+    return {"response": gemini(prompt)}
 
 
 def news_link(link):

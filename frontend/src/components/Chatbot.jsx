@@ -136,7 +136,7 @@ const Chatbot = () => {
     <div className="flex flex-col h-screen bg-[#F0F8F8]">
       <Navbar />
       <p className="text-center text-xs px-4 py-2 bg-amber-50 text-amber-900">
-        Demo only. Use fictional questions. Messages go to Groq and Pinecone. Never enter personal or confidential information.
+        Demo only. Pinecone searches your question. Gemini receives your question, recent messages and references. Use fictional details only.
       </p>
       {historyError && <p role="alert" className="text-center text-red-700">{historyError}</p>}
       <div className="flex flex-1 overflow-hidden">
@@ -247,7 +247,7 @@ const Chatbot = () => {
                 </div>
                 <h2 className="text-xl font-semibold text-gray-700 mb-2">Start a Conversation</h2>
                 <p className="text-gray-500 text-sm max-w-xs">
-                  Ask any legal question and get AI-powered answers instantly.
+                  Ask Gemini a question about Indian law. Check the references before relying on an answer.
                 </p>
                 <button
                   onClick={handleNewChat}
