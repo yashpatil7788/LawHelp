@@ -1,50 +1,40 @@
-import { documentUrl } from "../lib/services";
-import React, { useState, useEffect } from "react";
+import { lawHelp, readPdf } from "../lib/services";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import axios from "axios";
-import { supabase } from "../context/firebase";
+
+import { useFirebase, supabase } from "../context/firebase";
 
 import Navbar from "./Navbar";
 import { FileText, MessageSquare, Upload, ChevronRight } from "lucide-react";
 
 const DocAnalyzer = () => {
   const [selectedFile, setSelectedFile] = useState(null);
-  const [fileName, setFileName] = useState(localStorage.getItem("fileName") || "");
-  const [language, setLanguage] = useState(localStorage.getItem("language") || "English");
-  const [explanation, setExplanation] = useState(localStorage.getItem("explanation") || "");
+  const [fileName, setFileName] = useState("");
+  const [language, setLanguage] = useState("English");
+  const [explanation, setExplanation] = useState("");
   const [showQuestionSection, setShowQuestionSection] = useState(false);
-  const [question, setQuestion] = useState(localStorage.getItem("question") || "");
-  const [answer, setAnswer] = useState(localStorage.getItem("answer") || "");
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
   const [uploading, setUploading] = useState(false);
   const [processingQuestion, setProcessingQuestion] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    setFileName(localStorage.getItem("fileName") || "");
-    setLanguage(localStorage.getItem("language") || "English");
-    setExplanation(localStorage.getItem("explanation") || "");
-    setQuestion(localStorage.getItem("question") || "");
-    setAnswer(localStorage.getItem("answer") || "");
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("language", language);
-    localStorage.setItem("explanation", explanation);
-    localStorage.setItem("question", question);
-    localStorage.setItem("answer", answer);
-  }, [language, explanation, question, answer]);
+  const { currentUser } = useFirebase();
 
   const handleFileChange = (event) => {
     const file = event.target.files[0];
     setSelectedFile(file);
     setFileName(file ? file.name : "");
-    localStorage.setItem("fileName", file ? file.name : "");
+    setExplanation("");
+    setAnswer("");
+    setQuestion("");
+    setShowQuestionSection(false);
     setError(null);
   };
 
   const saveToSupabase = async (values = {}) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setError("⚠️ User not logged in."); return; }
+    const user = currentUser;
+    if (user.is_anonymous) return;
     const data = {
       user_id: user.id,
       file_name: fileName,
@@ -63,41 +53,32 @@ const DocAnalyzer = () => {
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) { setError("⚠️ Please select a file first!"); return; }
-    const formData = new FormData();
-    formData.append("pdfs", selectedFile);
+    if (!selectedFile || uploading || processingQuestion) return;
     setUploading(true);
     setExplanation("");
+    setAnswer("");
+    setQuestion("");
+    setError(null);
     setShowQuestionSection(false);
     try {
-      await axios.post(`${documentUrl}/upload`, formData);
-      const response = await axios.get(`${documentUrl}/explain?language=${language}`);
-      setExplanation(response.data.explanation);
-      localStorage.setItem("explanation", response.data.explanation);
-      await saveToSupabase({ explanation: response.data.explanation });
-    } catch (error) {
-      console.error("Error uploading:", error);
-      setError("❌ Failed to process document.");
-    }
-    setUploading(false);
+      const { answer } = await lawHelp(currentUser.id, "document", { pdf: await readPdf(selectedFile), language });
+      setExplanation(answer);
+      await saveToSupabase({ explanation: answer, question: "", answer: "" });
+    } catch (err) { setError(err.message); }
+    finally { setUploading(false); }
   };
 
   const handleAsk = async () => {
-    if (!question.trim()) { setError("⚠️ Enter a valid question!"); return; }
+    if (!selectedFile || !question.trim() || processingQuestion || uploading) return;
     setProcessingQuestion(true);
-    setAnswer("⏳ Generating answer...");
+    setAnswer("");
     setError(null);
     try {
-      const response = await axios.post(`${documentUrl}/ask`, { question });
-      const ans = response.data.answer || "No response received.";
-      setAnswer(ans);
-      localStorage.setItem("answer", ans);
-      await saveToSupabase({ question, answer: ans });
-    } catch (error) {
-      console.error("Error fetching answer:", error);
-      setAnswer("❌ Error fetching answer.");
-    }
-    setProcessingQuestion(false);
+      const { answer } = await lawHelp(currentUser.id, "ask", { pdf: await readPdf(selectedFile), language, question });
+      setAnswer(answer);
+      await saveToSupabase({ question, answer });
+    } catch (err) { setError(err.message); }
+    finally { setProcessingQuestion(false); }
   };
 
   return (
@@ -130,6 +111,9 @@ const DocAnalyzer = () => {
               </select>
             </div>
 
+            <p className="mb-4 text-xs text-amber-900 bg-amber-50 rounded-lg p-3">
+              Demo PDFs only, up to 3 MB. Gemini receives the PDF with each request. Never upload personal, sensitive or confidential information.
+            </p>
             {/* File Upload */}
             <div className="mb-4">
               <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
@@ -141,7 +125,7 @@ const DocAnalyzer = () => {
                 onChange={handleFileChange}
                 className="hidden"
                 id="file-upload"
-                disabled={uploading}
+                disabled={uploading || processingQuestion}
               />
               <label
                 htmlFor="file-upload"
@@ -162,7 +146,7 @@ const DocAnalyzer = () => {
 
             <button
               onClick={handleUpload}
-              disabled={uploading || !selectedFile}
+              disabled={uploading || !selectedFile || processingQuestion}
               className={`w-full bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium py-2.5 px-4 rounded-lg transition-all shadow-sm ${
                 (uploading || !selectedFile) ? "opacity-50 cursor-not-allowed" : ""
               }`}
@@ -261,14 +245,14 @@ const DocAnalyzer = () => {
                   <input
                     type="text"
                     placeholder="e.g. What are my rights under this contract?"
-                    value={question}
+                    maxLength={3000} value={question}
                     onChange={(e) => setQuestion(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleAsk()}
                     className="flex-1 bg-gray-50 text-gray-800 text-sm p-3 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
                   />
                   <button
                     onClick={handleAsk}
-                    disabled={processingQuestion || !question.trim()}
+                    disabled={processingQuestion || !selectedFile || !question.trim()}
                     className={`bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium py-2.5 px-5 rounded-lg transition-all shadow-sm ${
                       (processingQuestion || !question.trim()) ? "opacity-50 cursor-not-allowed" : ""
                     }`}

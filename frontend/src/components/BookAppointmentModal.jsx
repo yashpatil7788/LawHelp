@@ -35,7 +35,7 @@ const BookAppointmentModal = ({ isOpen, onClose, lawyer }) => {
         lawyer_id: lawyer?.id,
         lawyer_name: lawyer?.name,
         name: userData.name,
-        age: userData.age,
+        age: userData.age || null,
         gender: userData.gender,
         case_type: caseType,
         query,

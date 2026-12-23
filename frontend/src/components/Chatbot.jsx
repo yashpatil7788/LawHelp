@@ -1,8 +1,8 @@
-import { chatUrl } from "../lib/services";
+import { lawHelp } from "../lib/services";
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
+
 import { v4 as uuidv4 } from "uuid";
-import { supabase } from "../context/firebase";
+import { useFirebase, supabase } from "../context/firebase";
 
 import Navbar from "./Navbar";
 import { Plus, Trash2, Send, MessageSquare, Menu, X } from "lucide-react";
@@ -14,52 +14,38 @@ const Chatbot = () => {
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const chatEndRef = useRef(null);
-  const [userUID, setUserUID] = useState(null);
-  const [chatsLoaded, setChatsLoaded] = useState(false);
+  const { currentUser } = useFirebase();
+  const userUID = currentUser.id;
+  const [ready, setReady] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const pending = useRef(Promise.resolve());
+  const saved = useRef(null);
 
   useEffect(() => {
-    const loadChats = async (user) => {
-      if (!user) {
-        setChatsLoaded(true);
-        return;
-      }
-      setUserUID(user.id);
-      const { data, error } = await supabase.from("chatbots").select("chats").eq("user_id", user.id).maybeSingle();
-      if (error) {
-        console.error("Error loading chat history:", error);
-        return;
-      }
-      const savedChats = data?.chats || [];
-      setChats(savedChats);
-      if (savedChats.length > 0) setActiveChatId(savedChats[0].id);
-      setChatsLoaded(true);
-    };
+    let active = true;
+    if (currentUser.is_anonymous) { setReady(true); return; }
+    supabase.from("chatbots").select("chats").eq("user_id", userUID).maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setHistoryError("History unavailable. This chat will not be saved.");
+        const list = data?.chats || [];
+        saved.current = list;
+        setChats(list);
+        setActiveChatId(list[0]?.id ?? null);
+        setReady(true);
+      });
+    return () => { active = false; };
+  }, [userUID, currentUser.is_anonymous]);
 
-    supabase.auth.getSession().then(({ data: { session } }) => loadChats(session?.user));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, userSession) => {
-      const user = userSession?.user;
-      if (user) {
-        await loadChats(user);
-      } else {
-        setUserUID(null);
-        setChats([]);
-        setActiveChatId(null);
-        setChatsLoaded(true);
-      }
+  useEffect(() => {
+    if (!ready || currentUser.is_anonymous || historyError || chats === saved.current) return;
+    saved.current = chats;
+    pending.current = pending.current.then(async () => {
+      const { error } = await supabase.from("chatbots")
+        .upsert({ user_id: userUID, chats, updated_at: new Date().toISOString() });
+      if (error) setHistoryError("Chat history could not be saved.");
     });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    if (userUID && chatsLoaded) {
-      supabase
-        .from("chatbots")
-        .upsert({ user_id: userUID, chats, updated_at: new Date().toISOString() })
-        .then(({ error }) => {
-          if (error) console.error("Error saving chat history:", error);
-        });
-    }
-  }, [chats, userUID, chatsLoaded]);
+  }, [chats, userUID, ready, historyError, currentUser.is_anonymous]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -86,7 +72,7 @@ const Chatbot = () => {
   };
 
   const sendMessage = async () => {
-    if (!userInput.trim() || !activeChat) return;
+    if (loading || !userInput.trim() || !activeChat) return;
     setLoading(true);
 
     const userMsg = { sender: "user", text: userInput };
@@ -112,12 +98,11 @@ const Chatbot = () => {
     setUserInput("");
 
     try {
-      const response = await axios.post(
-        `${chatUrl}/chat/get`,
-        { msg: inputForAPI },
-        { headers: { "Content-Type": "application/json" } }
-      );
-      const botMsg = { sender: "bot", text: response.data.response };
+      const result = await lawHelp(userUID, "chat", {
+        msg: inputForAPI,
+        history: activeChat.messages.slice(-8).map(m => ({ sender: m.sender, text: m.text.slice(0, 4500) })),
+      });
+      const botMsg = { sender: "bot", text: result.response };
       setChats((prevChats) =>
         prevChats.map((chat) =>
           chat.id === activeChatId
@@ -126,8 +111,7 @@ const Chatbot = () => {
         )
       );
     } catch (err) {
-      console.error(err);
-      const errorMsg = { sender: "bot", text: "Oops! Something went wrong. Please try again." };
+      const errorMsg = { sender: "bot", text: err.message };
       setChats((prevChats) =>
         prevChats.map((chat) =>
           chat.id === activeChatId
@@ -146,9 +130,15 @@ const Chatbot = () => {
     }
   };
 
+  if (!ready) return <p className="p-6">Loading conversations…</p>;
+
   return (
     <div className="flex flex-col h-screen bg-[#F0F8F8]">
       <Navbar />
+      <p className="text-center text-xs px-4 py-2 bg-amber-50 text-amber-900">
+        Demo only. Use fictional questions. Messages go to Groq and Pinecone. Never enter personal or confidential information.
+      </p>
+      {historyError && <p role="alert" className="text-center text-red-700">{historyError}</p>}
       <div className="flex flex-1 overflow-hidden">
         {/* Mobile sidebar overlay */}
         {sidebarOpen && (
@@ -293,15 +283,7 @@ const Chatbot = () => {
                           : "bg-white text-gray-800 rounded-tl-sm border border-gray-100"
                       }`}
                     >
-                      {msg.sender === "bot" ? (
-                        <div
-                          className="text-sm leading-relaxed"
-                          style={{ whiteSpace: "pre-line" }}
-                          dangerouslySetInnerHTML={{ __html: msg.text }}
-                        />
-                      ) : (
-                        <p className="text-sm leading-relaxed">{msg.text}</p>
-                      )}
+                      <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{msg.text}</p>
                     </div>
                   </div>
                 ))}
@@ -331,7 +313,7 @@ const Chatbot = () => {
             <footer className="p-3 md:p-4 bg-white border-t border-gray-100">
               <div className="max-w-3xl mx-auto flex gap-3">
                 <textarea
-                  value={userInput}
+                  maxLength={3000} value={userInput}
                   onChange={(e) => setUserInput(e.target.value)}
                   onKeyDown={handleKeyPress}
                   placeholder="Ask a legal question..."

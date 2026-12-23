@@ -1,7 +1,7 @@
-import { monitorUrl } from "../lib/services";
-import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
-import { supabase } from "../context/firebase";
+import { lawHelp, readPdf } from "../lib/services";
+import React, { useState, useRef } from "react";
+
+import { useFirebase, supabase } from "../context/firebase";
 import Navbar from "./Navbar";
 import {
   Upload,
@@ -20,7 +20,7 @@ import {
 // Three-step workflow UI: Upload → Search → Analyze
 export default function UploadCaseFile() {
   const [selectedFile, setSelectedFile] = useState(null);
-  const [idToken, setIdToken] = useState(null);
+  const { currentUser } = useFirebase();
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploadResult, setUploadResult] = useState(null);
@@ -41,25 +41,6 @@ export default function UploadCaseFile() {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      const user = session?.user;
-      if (user) {
-        try {
-          const { data: { session: currentSession } } = await supabase.auth.getSession();
-          const token = currentSession?.access_token;
-          setIdToken(token);
-        } catch (err) {
-          console.error("Failed to get ID token:", err);
-          setError("Failed to authenticate. Please sign in again.");
-        }
-      } else {
-        setIdToken(null);
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
   const onFileChange = (e) => {
     setError(null);
     const f = e.target.files?.[0] || null;
@@ -75,6 +56,7 @@ export default function UploadCaseFile() {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
+    if (uploading) return;
     const f = e.dataTransfer?.files?.[0];
     if (f) {
       if (!f.name.toLowerCase().endsWith(".pdf")) {
@@ -113,46 +95,15 @@ export default function UploadCaseFile() {
     setError(null);
     setUploadResult(null);
 
-    if (!idToken) {
-      setError("You must be signed in to upload a case file.");
-      return;
-    }
-    if (!selectedFile) {
-      setError("Please select a PDF to upload.");
-      return;
-    }
-
-    const form = new FormData();
-    form.append("file", selectedFile);
-
     try {
       setUploading(true);
       setProgress(0);
-
-      const resp = await axios.post(
-        `${monitorUrl}/api/v1/upload-case-file`,
-        form,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-            Authorization: `Bearer ${idToken}`,
-          },
-          onUploadProgress: (evt) => {
-            if (evt.total) {
-              const pct = Math.round((evt.loaded / evt.total) * 100);
-              setProgress(pct);
-            }
-          },
-          timeout: 180000,
-        }
-      );
-
-      setUploadResult(resp.data || null);
+      const result = await lawHelp(currentUser.id, "case", { pdf: await readPdf(selectedFile) },
+        e => { if (e.total) setProgress(Math.round((e.loaded * 100) / e.total)); });
+      setUploadResult(result);
       setStep("search");
     } catch (err) {
-      console.error("Upload error:", err);
-      if (err.response?.data?.error) setError(err.response.data.error);
-      else setError("Upload failed. Please try again.");
+      setError(err.message);
     } finally {
       setUploading(false);
     }
@@ -162,25 +113,19 @@ export default function UploadCaseFile() {
     setError(null);
     setSearchResults([]);
 
-    if (!idToken) {
-      setError("You must be signed in to search articles.");
-      return;
-    }
-
+    setAnalysisResult(null);
+    setSelectedArticles([]);
+    setStep("search");
     try {
       setSearching(true);
-      const resp = await axios.post(
-        `${monitorUrl}/api/v1/search-articles`,
-        { days_back: Number(daysBack), max_results: Number(maxResults) },
-        { headers: { Authorization: `Bearer ${idToken}` }, timeout: 120000 }
-      );
-
-      setSearchResults(resp.data.articles || []);
-      setStep("analyze");
+      const result = await lawHelp(currentUser.id, "search", {
+        topic: uploadResult.topic, days_back: Number(daysBack), max_results: Number(maxResults),
+      });
+      setSearchResults(result.articles);
+      if (result.articles.length) setStep("analyze");
+      else setError("No headlines found. Try a longer time range.");
     } catch (err) {
-      console.error("Search error:", err);
-      if (err.response?.data?.error) setError(err.response.data.error);
-      else setError("Search failed. Please try again.");
+      setError(err.message);
     } finally {
       setSearching(false);
     }
@@ -198,11 +143,6 @@ export default function UploadCaseFile() {
     setError(null);
     setAnalysisResult(null);
 
-    if (!idToken) {
-      setError("You must be signed in to analyze articles.");
-      return;
-    }
-
     const articlesPayload = selectedArticles.length
       ? selectedArticles.map((i) => searchResults[i])
       : searchResults.slice(0, 10);
@@ -214,17 +154,18 @@ export default function UploadCaseFile() {
 
     try {
       setAnalyzing(true);
-      const resp = await axios.post(
-        `${monitorUrl}/api/v1/analyze-articles`,
-        { articles: articlesPayload },
-        { headers: { Authorization: `Bearer ${idToken}` }, timeout: 300000 }
-      );
-
-      setAnalysisResult(resp.data || null);
+      const result = await lawHelp(currentUser.id, "analyze", {
+        articles: articlesPayload, summary: uploadResult.summary,
+      });
+      setAnalysisResult(result);
+      if (result.alerts.length && !currentUser.is_anonymous) {
+        const { error } = await supabase.from("alerts").insert(
+          result.alerts.map(alert => ({ ...alert, user_id: currentUser.id }))
+        );
+        if (error) setError("Analysis finished but alerts could not be saved.");
+      }
     } catch (err) {
-      console.error("Analyze error:", err);
-      if (err.response?.data?.error) setError(err.response.data.error);
-      else setError("Analysis failed. Please try again.");
+      setError(err.message);
     } finally {
       setAnalyzing(false);
     }
@@ -301,7 +242,7 @@ export default function UploadCaseFile() {
           {/* Reset Button */}
           <div className="p-4">
             <button
-              onClick={clearAll}
+              disabled={uploading || searching || analyzing} onClick={clearAll}
               className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-medium rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300 transition-all"
             >
               <RefreshCcw size={14} />
@@ -344,12 +285,15 @@ export default function UploadCaseFile() {
                   </h2>
                 </div>
 
+                <p className="mb-4 text-sm text-amber-900 bg-amber-50 rounded-lg p-3">
+                  Demo only. Use a fictional PDF with no personal or confidential details. Gemini processes your PDF and compares its summary with news headlines.
+                </p>
                 {/* Drop Zone */}
                 <div
                   onDrop={onDrop}
                   onDragOver={onDragOver}
                   onDragLeave={onDragLeave}
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => !uploading && fileInputRef.current?.click()}
                   className={`w-full border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-all ${
                     isDragging
                       ? "border-teal-400 bg-teal-50"
@@ -377,7 +321,7 @@ export default function UploadCaseFile() {
                           <span className="text-teal-600">browse</span>
                         </p>
                         <p className="text-xs text-gray-400 mt-1">
-                          Only PDF files are supported · Max 50 MB
+                          Only PDF files are supported · Max 3 MB
                         </p>
                       </div>
                     </div>
@@ -456,6 +400,7 @@ export default function UploadCaseFile() {
                   </h2>
                 </div>
 
+                <p className="mb-4 text-sm text-gray-700">Google News will receive only the topic <strong>{uploadResult.topic}</strong> and date range. Select up to ten headlines for analysis.</p>
                 <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end mb-5">
                   <div className="flex-1">
                     <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
@@ -486,7 +431,7 @@ export default function UploadCaseFile() {
 
                   <button
                     onClick={searchArticles}
-                    disabled={searching}
+                    disabled={searching || analyzing}
                     className={`flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium rounded-lg transition-all shadow-sm ${
                       searching ? "opacity-50 cursor-not-allowed" : ""
                     }`}
@@ -675,7 +620,7 @@ export default function UploadCaseFile() {
                                   />
                                 </span>
                                 <span className="flex-1 text-gray-700">
-                                  {al.title}
+                                  {al.title}<span className="block mt-1 text-gray-600">{al.impact_analysis}</span>
                                 </span>
                                 {al.priority && (
                                   <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">

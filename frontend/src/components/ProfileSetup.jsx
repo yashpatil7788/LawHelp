@@ -132,6 +132,7 @@ function ProfileSetup({ user, onComplete }) {
         },
         photo_url: photoURL,
         user_type: "user",
+        profile_completed: true,
         updated_at: new Date().toISOString(),
       };
 

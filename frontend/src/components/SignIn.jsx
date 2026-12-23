@@ -79,6 +79,7 @@ function SignIn({ onGoogleLogin, onEmailSignIn, onGuestLogin, error, onSignUpCli
             Sign In
           </button>
           
+          {onGoogleLogin && <>
           <div className="relative flex items-center justify-center">
             <hr className="w-full border-gray-200" />
             <p className="absolute bg-white px-2 text-gray-500 text-sm">OR</p>
@@ -96,6 +97,7 @@ function SignIn({ onGoogleLogin, onEmailSignIn, onGuestLogin, error, onSignUpCli
             </svg>
             Sign in with Google
           </button>
+          </>}
         </div>
         
         <p className="text-center text-gray-500 mt-8">

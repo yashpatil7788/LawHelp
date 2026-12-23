@@ -61,6 +61,7 @@ function SignUp({ userType, onGoogleLogin, onEmailSignUp, error, onSignInClick }
             Create Account
           </button>
           
+          {onGoogleLogin && <>
           <div className="relative flex items-center justify-center">
             <hr className="w-full border-gray-200" />
             <p className="absolute bg-white px-2 text-gray-500 text-sm">OR</p>
@@ -78,6 +79,7 @@ function SignUp({ userType, onGoogleLogin, onEmailSignUp, error, onSignInClick }
             </svg>
             Sign up with Google
           </button>
+          </>}
           
           {userType && (
             <p className="text-center text-sm text-gray-500 italic">

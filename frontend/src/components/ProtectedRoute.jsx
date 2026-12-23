@@ -1,8 +1,9 @@
 import React from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useFirebase } from "../context/firebase";
 
 const ProtectedRoute = ({ children }) => {
+  const location = useLocation();
   const { currentUser, loading } = useFirebase();
 
   if (loading) {
@@ -14,10 +15,10 @@ const ProtectedRoute = ({ children }) => {
   }
 
   if (!currentUser) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to="/auth" state={{ from: location.pathname }} replace />;
   }
 
-  return children;
+  return <React.Fragment key={currentUser.id}>{children}</React.Fragment>;
 };
 
 export default ProtectedRoute;

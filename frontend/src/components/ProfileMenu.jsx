@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { supabase } from "../context/firebase";
+import { supabase, useFirebase } from "../context/firebase";
 import { FiLogOut } from "react-icons/fi";
 import { FaUserCircle } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
@@ -11,21 +11,17 @@ const ProfileMenu = () => {
   const menuRef = useRef();
   const navigate = useNavigate();
 
+  const { currentUser } = useFirebase();
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      const user = session?.user;
-      if (user) {
-        setUserEmail(user.email);
-        try {
-          const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-          if (data) setUserData(data);
-        } catch (err) {
-          console.error("Failed to fetch user data", err);
-        }
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, []);
+    let active = true;
+    setUserData(null);
+    setUserEmail(currentUser?.email);
+    if (currentUser) {
+      supabase.from("profiles").select("*").eq("id", currentUser.id).maybeSingle()
+        .then(({ data }) => { if (active) setUserData(data); });
+    }
+    return () => { active = false; };
+  }, [currentUser]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {

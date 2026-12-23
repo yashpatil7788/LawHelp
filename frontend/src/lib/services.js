@@ -1,11 +1,28 @@
-// Only use local development defaults in the Vite dev server.
-// Production services must authenticate users and isolate their data.
-function serviceUrl(value, devDefault) {
-  const url = (value || (import.meta.env.DEV ? devDefault : "")).trim().replace(/\/+$/, "");
-  if (!import.meta.env.DEV && !url.startsWith("https://")) return "";
-  return url;
+import axios from "axios";
+import { supabase } from "./supabase";
+
+export function readPdf(file) {
+  if (!file || file.size > 3 * 1024 * 1024) throw new Error("Choose a PDF up to 3 MB.");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.onerror = () => reject(new Error("Could not open the PDF."));
+    reader.readAsDataURL(file);
+  });
 }
 
-export const chatUrl = serviceUrl(import.meta.env.VITE_CHAT_API_URL, "http://localhost:5002");
-export const documentUrl = serviceUrl(import.meta.env.VITE_DOCUMENT_API_URL, "https://ai-doc-analyzer-1030063559705.asia-south1.run.app");
-export const monitorUrl = serviceUrl(import.meta.env.VITE_MONITOR_API_URL, "https://proactive-agent-1030063559705.asia-south1.run.app");
+export async function lawHelp(userId, action, data, progress) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!userId || session?.user?.id !== userId) throw new Error("Please sign in again.");
+  try {
+    const response = await axios.post("/api/lawhelp", { ...data, action }, {
+      headers: { Authorization: "Bearer " + session.access_token },
+      timeout: 65000,
+      onUploadProgress: progress,
+    });
+    if (!response.headers["content-type"]?.includes("application/json")) throw new Error();
+    return response.data;
+  } catch (err) {
+    throw new Error(err.response?.data?.error || "LawHelp is temporarily unavailable. Please try again.");
+  }
+}

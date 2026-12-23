@@ -64,7 +64,7 @@ const Navbar = () => {
           <div className="hidden lg:flex space-x-3 items-center">
             {currentUser ? (
               <div className="flex items-center gap-3">
-                {currentUser.isAnonymous && (
+                {currentUser.is_anonymous && (
                   <>
                     <span className="flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
@@ -84,13 +84,13 @@ const Navbar = () => {
                 >
                   Logout
                 </button>
-                {!currentUser.isAnonymous && <ProfileMenu />}
+                {!currentUser.is_anonymous && <ProfileMenu />}
               </div>
             ) : (
               <>
                 <button
                   className="px-4 py-2 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-all"
-                  onClick={() => navigate("/auth")}
+                  onClick={() => navigate("/auth?login")}
                 >
                   Login
                 </button>
@@ -161,7 +161,7 @@ const Navbar = () => {
           <div className="mt-4 pt-4 border-t border-gray-100">
             {currentUser ? (
               <div className="space-y-2">
-                {currentUser.isAnonymous && (
+                {currentUser.is_anonymous && (
                   <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
                     <p className="text-xs font-semibold text-amber-800 mb-1">You're browsing as Guest</p>
                     <p className="text-xs text-amber-600 mb-2">Create a free account to save your work.</p>
@@ -173,7 +173,7 @@ const Navbar = () => {
                     </button>
                   </div>
                 )}
-                {!currentUser.isAnonymous && (
+                {!currentUser.is_anonymous && (
                   <div className="px-4">
                     <ProfileMenu />
                   </div>
@@ -182,14 +182,14 @@ const Navbar = () => {
                   onClick={() => { handleLogout(); closeSidebar(); }}
                   className="w-full py-3 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-all"
                 >
-                  {currentUser.isAnonymous ? "Exit Guest Session" : "Logout"}
+                  {currentUser.is_anonymous ? "Exit Guest Session" : "Logout"}
                 </button>
               </div>
             ) : (
               <div className="space-y-2">
                 <button
                   className="w-full py-3 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-all"
-                  onClick={() => { navigate("/auth"); closeSidebar(); }}
+                  onClick={() => { navigate("/auth?login"); closeSidebar(); }}
                 >
                   Login
                 </button>

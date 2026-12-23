@@ -40,6 +40,8 @@ create table if not exists public.lawyers (
   updated_at timestamptz default now()
 );
 
+alter table public.lawyers add column if not exists "availableNow" boolean not null default false;
+
 create table if not exists public.appointments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -94,34 +96,48 @@ alter table public.alerts enable row level security;
 
 drop policy if exists "Users manage own profile" on public.profiles;
 create policy "Users manage own profile" on public.profiles for all to authenticated
-  using (auth.uid() = id) with check (auth.uid() = id);
+  using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
 drop policy if exists "Authenticated users read lawyers" on public.lawyers;
 create policy "Authenticated users read lawyers" on public.lawyers for select to authenticated
   using (true);
 
 drop policy if exists "Lawyers manage own profile" on public.lawyers;
-create policy "Lawyers manage own profile" on public.lawyers for all to authenticated
-  using (auth.uid() = id) with check (auth.uid() = id);
+create policy "Lawyers manage own profile" on public.lawyers for insert to authenticated
+  with check ((select auth.uid()) = id);
+drop policy if exists "Lawyers update own profile" on public.lawyers;
+create policy "Lawyers update own profile" on public.lawyers for update to authenticated
+  using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
 drop policy if exists "Users manage own appointments" on public.appointments;
-create policy "Users manage own appointments" on public.appointments for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Appointment participants read" on public.appointments;
+create policy "Appointment participants read" on public.appointments for select to authenticated
+  using ((select auth.uid()) = user_id or (select auth.uid()) = lawyer_id);
+
+drop policy if exists "Client requests appointment" on public.appointments;
+create policy "Client requests appointment" on public.appointments for insert to authenticated
+  with check ((select auth.uid()) = user_id and lawyer_id is not null and status = 'pending');
+
+drop policy if exists "Assigned lawyer responds" on public.appointments;
+create policy "Assigned lawyer responds" on public.appointments for update to authenticated
+  using ((select auth.uid()) = lawyer_id and status = 'pending')
+  with check ((select auth.uid()) = lawyer_id and status in ('accepted', 'rejected'));
 
 drop policy if exists "Users manage own documents" on public.documents;
 create policy "Users manage own documents" on public.documents for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users manage own chatbot" on public.chatbots;
 create policy "Users manage own chatbot" on public.chatbots for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users manage own alerts" on public.alerts;
 create policy "Users manage own alerts" on public.alerts for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-insert into storage.buckets (id, name, public)
-values ('profile-images', 'profile-images', true), ('case-files', 'case-files', false)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('profile-images', 'profile-images', true, 5242880, array['image/jpeg','image/png','image/webp']),
+       ('case-files', 'case-files', false, 5242880, array['application/pdf','image/jpeg','image/png','image/webp'])
 on conflict (id) do nothing;
 
 drop policy if exists "Users upload profile images" on storage.objects;
@@ -140,3 +156,16 @@ drop policy if exists "Users manage case files" on storage.objects;
 create policy "Users manage case files" on storage.objects for all to authenticated
   using (bucket_id = 'case-files' and (storage.foldername(name))[1] = (select auth.uid()::text))
   with check (bucket_id = 'case-files' and (storage.foldername(name))[1] = (select auth.uid()::text));
+
+
+create index if not exists appointments_lawyer_date on public.appointments (lawyer_id, created_at desc);
+create index if not exists appointments_client_date on public.appointments (user_id, created_at desc);
+create index if not exists documents_owner_date on public.documents (user_id, created_at desc);
+create index if not exists alerts_owner_date on public.alerts (user_id, created_at desc);
+create index if not exists lawyers_location on public.lawyers (latitude, longitude);
+
+revoke all on public.profiles, public.lawyers, public.appointments, public.documents,
+  public.chatbots, public.alerts from anon, authenticated, public;
+grant select, insert, update on public.profiles, public.lawyers, public.documents,
+  public.chatbots, public.alerts to authenticated;
+grant select, insert, update(status) on public.appointments to authenticated;

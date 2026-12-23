@@ -24,8 +24,7 @@ export const FirebaseProvider = ({ children }) => {
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             setCurrentUser(session?.user ?? null);
             setLoading(false);
-            if (session?.access_token) localStorage.setItem("authToken", session.access_token);
-            else localStorage.removeItem("authToken");
+            localStorage.removeItem("authToken");
         });
 
         return () => {
@@ -40,8 +39,14 @@ export const FirebaseProvider = ({ children }) => {
         return { user: data.user, session: data.session };
     };
 
-    const signupEmail = async (email, password) => {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+    const signupEmail = async (email, password, userType) => {
+        const { data, error } = await supabase.auth.signUp({
+            email, password,
+            options: {
+                emailRedirectTo: window.location.origin + "/auth",
+                data: { user_type: userType },
+            },
+        });
         if (error) throw error;
         return { user: data.user, session: data.session };
     };
@@ -49,7 +54,7 @@ export const FirebaseProvider = ({ children }) => {
     const signInWithGoogle = async () => {
         const { data, error } = await supabase.auth.signInWithOAuth({
             provider: "google",
-            options: { redirectTo: window.location.origin },
+            options: { redirectTo: window.location.origin + "/auth" },
         });
         if (error) throw error;
         return data;
@@ -62,7 +67,8 @@ export const FirebaseProvider = ({ children }) => {
     };
 
     const signInAsGuest = async () => {
-        throw new Error("Guest sign-in is not enabled in Supabase yet.");
+        const { error } = await supabase.auth.signInAnonymously();
+        if (error) throw error;
     };
 
     const uploadProfileImage = async (userId, file) => {

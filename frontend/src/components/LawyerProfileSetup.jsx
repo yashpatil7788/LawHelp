@@ -151,17 +151,20 @@ function LawyerProfileSetup({ user, onComplete }) {
       let degreeImageURL = null;
 
       if (formData.profileImage) {
-        photoURL = await uploadProfileImage(user.id, formData.profileImage);
+        photoURL = await uploadProfileImage(activeUser.id, formData.profileImage);
       }
 
       if (formData.degreeImage) {
-        degreeImageURL = await uploadProfileImage(user.id, formData.degreeImage);
+        const path = activeUser.id + "/degrees/" + crypto.randomUUID();
+        const { error } = await supabase.storage.from("case-files").upload(path, formData.degreeImage);
+        if (error) throw error;
+        degreeImageURL = path;
       }
 
       const { error } = await supabase.from("lawyers").upsert({
-          id: user.id,
-          uid: user.id,
-          email: user.email || formData.email || "",
+          id: activeUser.id,
+          uid: activeUser.id,
+          email: activeUser.email || formData.email || "",
           name: formData.name,
           age: formData.age ? Number(formData.age) : null,
           gender: formData.gender,
@@ -174,10 +177,15 @@ function LawyerProfileSetup({ user, onComplete }) {
           qualification: formData.qualification,
           type: formData.type,
           photo_url: photoURL,
-          degree_image_url: degreeImageURL,
+          ...(degreeImageURL && { degree_image_url: degreeImageURL }),
         });
       if (error) throw error;
 
+      const { error: profileError } = await supabase.from("profiles").upsert({
+        id: activeUser.id, name: formData.name, email: activeUser.email,
+        user_type: "lawyer", profile_completed: true,
+      });
+      if (profileError) throw profileError;
       if (onComplete) {
         onComplete();
       } else {
