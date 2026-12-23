@@ -46,9 +46,9 @@ const DocAnalyzer = () => {
     try {
       const { error } = await supabase.from("documents").insert(data);
       if (error) throw error;
-    } catch (err) {
-      console.error("Error saving:", err);
-      setError(`Error saving to database: ${err.message || "Unknown error"}`);
+    } catch {
+
+      setError("The result could not be saved to your account.");
     }
   };
 
