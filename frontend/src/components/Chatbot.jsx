@@ -1,3 +1,4 @@
+import { chatUrl } from "../lib/services";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
@@ -112,7 +113,7 @@ const Chatbot = () => {
 
     try {
       const response = await axios.post(
-        "http://localhost:5002/chat/get",
+        `${chatUrl}/chat/get`,
         { msg: inputForAPI },
         { headers: { "Content-Type": "application/json" } }
       );

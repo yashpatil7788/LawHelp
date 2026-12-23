@@ -1,3 +1,4 @@
+import { monitorUrl } from "../lib/services";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { supabase } from "../context/firebase";
@@ -129,7 +130,7 @@ export default function UploadCaseFile() {
       setProgress(0);
 
       const resp = await axios.post(
-        "https://proactive-agent-1030063559705.asia-south1.run.app/api/v1/upload-case-file",
+        `${monitorUrl}/api/v1/upload-case-file`,
         form,
         {
           headers: {
@@ -169,7 +170,7 @@ export default function UploadCaseFile() {
     try {
       setSearching(true);
       const resp = await axios.post(
-        "https://proactive-agent-1030063559705.asia-south1.run.app/api/v1/search-articles",
+        `${monitorUrl}/api/v1/search-articles`,
         { days_back: Number(daysBack), max_results: Number(maxResults) },
         { headers: { Authorization: `Bearer ${idToken}` }, timeout: 120000 }
       );
@@ -214,7 +215,7 @@ export default function UploadCaseFile() {
     try {
       setAnalyzing(true);
       const resp = await axios.post(
-        "https://proactive-agent-1030063559705.asia-south1.run.app/api/v1/analyze-articles",
+        `${monitorUrl}/api/v1/analyze-articles`,
         { articles: articlesPayload },
         { headers: { Authorization: `Bearer ${idToken}` }, timeout: 300000 }
       );
